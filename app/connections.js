@@ -20,12 +20,13 @@ export async function mountConnections({main,api,notify,esc,dateLabel,permission
     const key=canonical?`connection-${row.id}`:`daemon-${daemon.id}-connection-${row.id}`;
     const state=status(row);
     return `<section class="panel connection-card" data-connection="${esc(row.id)}" id="${esc(key)}" tabindex="-1" aria-labelledby="${esc(key)}-title">
-      <div class="toolbar"><div><h3 class="connection-title" id="${esc(key)}-title">${esc(row.label||original(row))}</h3><p class="connection-original" ${metadata(row)?'':'hidden'}>${esc(metadata(row))}</p></div><span class="badge">${state==='active'?'Access approved':state==='expired'?'Access expired':'Access revoked'}</span></div>
+      <div class="toolbar"><div><h3 class="connection-title" id="${esc(key)}-title">${esc(row.label||original(row))}</h3><p class="connection-original" ${metadata(row)?'':'hidden'}>${esc(metadata(row))}</p></div><span class="badge">${state==='active'?'Access approved':state==='expired'?'Access expired':'Access revoked'}</span>${state==='active'&&row.pending_requests?`<span class="badge" data-pending-badge>${row.pending_requests} access request${row.pending_requests===1?'':'s'} waiting</span>`:''}</div>
       <div class="connection-meta"><span>Connection <code>${esc(shortConnection(row))}</code></span>${canonical?'<button class="secondary" type="button" data-copy-id>Copy full ID</button><button class="secondary" type="button" data-edit-label aria-expanded="false">Edit nickname</button>':`<a class="button secondary" data-manage-connection="${esc(row.id)}" href="${esc(viewUrl('connection',row.id))}">Manage connection</a>`}</div>
       ${canonical?`<form class="connection-label-form" hidden><label>Connection nickname<input name="label" maxlength="80" value="${esc(row.label||'')}" placeholder="e.g. Claude — Work laptop"></label><p class="helper">Only you control this label. Leave it blank to use the assistant’s name.</p><p class="label-error error" role="status"></p><div class="actions"><button>Save nickname</button><button type="button" class="secondary" data-cancel-label>Cancel</button></div></form>`:''}
       <p class="helper connection-dates">Approved: ${row.created_at?esc(dateLabel(row.created_at)):'Not recorded'} · Connection last used: ${row.last_seen_at?esc(dateLabel(row.last_seen_at)):'Not used yet'}<br>Access expires if unused: ${esc(dateLabel(row.expires_at))}${row.renew_until?` · Renews while in use until ${esc(dateLabel(row.renew_until))}`:''}</p>
       ${daemon?.id==='other'?`<p class="helper">${(row.daemon_ids||[]).length?'Daemon details unavailable.':'No Daemon selected.'}</p>`:''}
       <details class="connection-permissions"><summary>${canonical?'Permissions and Daemons':'Permissions'}</summary><h4>Allowed to</h4><ul class="permission-list">${(row.scopes||[]).map(scope=>`<li>${esc(permissionLabels[scope]||readableKey(scope))}</li>`).join('')}</ul>${canonical?`<h4>For these Daemons</h4>${knownIds.length?`<ul>${knownIds.map(id=>`<li><a href="/daemons/${esc(id)}">${esc(names.get(id))}</a></li>`).join('')}</ul>`:''}${!(row.daemon_ids||[]).length?'<p>No Daemon selected. Create permission applies to Daemons this assistant creates.</p>':knownIds.length<row.daemon_ids.length?'<p>Some Daemon details are unavailable.</p>':''}`:''}</details>
+      ${canonical&&state==='active'?`<details class="connection-add-daemons" data-add-daemons><summary>Add Daemons${row.pending_requests?` · ${row.pending_requests} waiting`:''}</summary><div data-add-daemons-body><p class="helper">Loading…</p></div></details>`:''}
       ${(row.scopes||[]).includes('work:execute')&&state==='active'&&pickupIds.length?`<details class="connection-pickup"><summary>${canonical?'Automatic pickup by Daemon':'Automatic pickup'}</summary>${pickupIds.map(id=>`<section>${canonical?`<h4>${esc(names.get(id))}</h4>`:''}<div data-pickup-daemon="${esc(id)}" data-pickup-connection="${esc(row.id)}"></div></section>`).join('')}</details>`:''}
       ${canonical?(!row.revoked?'<p class="helper connection-revoke-scope">This removes the connection’s access to every Daemon it can use.</p><button type="button" class="danger" data-revoke>Remove access to all Daemons</button>':'<p class="helper">This connection can no longer use Daemons.ai.</p>'):''}
     </section>`;
@@ -68,6 +69,43 @@ export async function mountConnections({main,api,notify,esc,dateLabel,permission
     Object.assign(row,patch);
   }
 
+  async function refreshRow(row) {
+    try{const saved=(await api('connections')).find(item=>item.id===row.id);if(saved)updateRow(row,saved);}catch{}
+  }
+
+  // Add Daemons to this connection without reconnecting the assistant, and answer
+  // the assistant's own requests. Daemons someone else manages wait for that manager.
+  async function paintAdd(details,row) {
+    const body=details.querySelector('[data-add-daemons-body]');
+    let view;
+    try{view=await api(`connections/${row.id}/daemons`);}
+    catch(errorResult){body.innerHTML=`<p class="error">${esc(errorResult.message)}</p>`;return;}
+    const option=d=>`<option value="${esc(d.id)}">${esc(d.name)}</option>`;
+    const requests=view.requests.map(r=>`<li class="list-row" data-request="${esc(r.id)}"><strong>${esc(r.requested_name)}</strong>${r.reason?`<p class="helper">${esc(r.reason)}</p>`:''}${r.daemon_id?'':`<label>Which Daemon?<select name="daemon">${view.available.map(option).join('')}</select></label>`}<div class="actions"><button type="button" data-approve${!r.daemon_id&&!view.available.length?' disabled':''}>Approve</button><button type="button" class="secondary" data-dismiss>Dismiss</button></div></li>`).join('');
+    const choices=view.available.map(d=>`<label class="checkbox"><input type="checkbox" name="daemon" value="${esc(d.id)}"> ${esc(d.name)}${d.needs_manager_approval?' <span class="helper">(waits for its manager’s approval)</span>':''}</label>`).join('');
+    body.innerHTML=`${requests?`<h4>Requested by the assistant</h4><ul class="request-list">${requests}</ul>`:''}<h4>Add Daemons</h4>${choices?`<form data-add-form>${choices}<div class="actions"><button>Add selected</button></div></form>`:'<p class="helper">Every Daemon in this workspace is already available to this connection.</p>'}<p class="helper">The assistant can use added Daemons right away, with the permissions it already has. No reconnect needed.</p>`;
+    const done=async(message)=>{await refreshRow(row);render();notify(message);};
+    const form=body.querySelector('[data-add-form]');
+    if(form)form.onsubmit=async event=>{
+      event.preventDefault();
+      const ids=[...form.querySelectorAll('input[name="daemon"]:checked')].map(input=>input.value);
+      if(!ids.length){notify('Choose at least one Daemon.');return;}
+      const button=form.querySelector('button');button.disabled=true;
+      try{await api(`connections/${row.id}/daemons`,{method:'POST',body:JSON.stringify({daemon_ids:ids})});await done(ids.length===1?'Daemon added to this connection.':'Daemons added to this connection.');}
+      catch(errorResult){notify(errorResult.message);button.disabled=false;}
+    };
+    body.querySelectorAll('[data-request]').forEach(item=>{
+      const decide=async(approve)=>{
+        const select=item.querySelector('select');
+        item.querySelectorAll('button').forEach(button=>{button.disabled=true;});
+        try{await api(`connections/${row.id}/requests`,{method:'POST',body:JSON.stringify({request_id:item.dataset.request,approve,...(approve&&select?{daemon_id:select.value}:{})})});await done(approve?'Request approved.':'Request dismissed.');}
+        catch(errorResult){notify(errorResult.message);item.querySelectorAll('button').forEach(button=>{button.disabled=false;});}
+      };
+      item.querySelector('[data-approve]').onclick=()=>decide(true);
+      item.querySelector('[data-dismiss]').onclick=()=>decide(false);
+    });
+  }
+
   function render() {
     const view=currentView();
     const empty='<div class="empty"><h2>No connected assistants yet.</h2><p>Start in your assistant’s connection settings, then choose which Daemons it may use.</p><a href="/connect">How to connect an assistant →</a></div>';
@@ -100,6 +138,7 @@ export async function mountConnections({main,api,notify,esc,dateLabel,permission
           try{const saved=(await api('connections')).find(item=>item.id===row.id);if(saved){updateRow(row,saved);paint();error.textContent+=` Saved label: ${row.label||original(row)}. Your draft is kept.`;}}catch{}
         } finally {button.disabled=false;}
       };
+      const add=el.querySelector('[data-add-daemons]');if(add)add.ontoggle=()=>{if(add.open)paintAdd(add,row);};
       const revoke=el.querySelector('[data-revoke]');if(revoke)revoke.onclick=async()=>{
         revoke.disabled=true;
         try{await api(`connections/${row.id}`,{method:'DELETE'});updateRow(row,{revoked:true});render();notify('Connection access removed from all Daemons.');}
