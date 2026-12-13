@@ -29,7 +29,7 @@ function inline(text,depth=0){
 }
 const listLine=line=>line.match(/^(\s*)([-*+]|\d+[.)])\s+(.+)$/);
 const tableCells=line=>line.trim().replace(/^\||\|$/g,'').split('|').map(x=>x.trim());
-function markdown(text){
+export function markdown(text, {headingOffset = 2, imageUrl} = {}){
   const lines=text.replace(/\r\n?/g,'\n').split('\n');let html='',i=0;
   while(i<lines.length){
     const line=lines[i];if(!line.trim()){i++;continue;}
@@ -37,8 +37,15 @@ function markdown(text){
       const code=[];i++;while(i<lines.length&&!/^\s*```/.test(lines[i]))code.push(lines[i++]);if(i<lines.length)i++;
       html+=`<pre><code>${escape(code.join('\n'))}</code></pre>`;continue;
     }
+    const image = imageUrl && line.trim().match(/^!\[([^\]]*)\]\(([^\s)]+)\)$/);
+    if (image) {
+      const url = imageUrl(image[2]);
+      html += url ? `<img src="${escape(url)}" alt="${escape(image[1])}" loading="lazy" decoding="async">` : escape(image[1]);
+      i++;
+      continue;
+    }
     const heading=line.match(/^\s*(#{1,6})\s+(.+)$/);
-    if(heading){const level=Math.min(6,heading[1].length+2);html+=`<h${level}>${inline(heading[2])}</h${level}>`;i++;continue;}
+    if(heading){const level=Math.min(6, Math.max(2, heading[1].length + headingOffset));html+=`<h${level}>${inline(heading[2])}</h${level}>`;i++;continue;}
     if(line.includes('|')&&i+1<lines.length&&tableCells(lines[i+1]).every(c=>/^:?-{3,}:?$/.test(c))){
       const headers=tableCells(line);i+=2;const rows=[];while(i<lines.length&&lines[i].includes('|')&&lines[i].trim())rows.push(tableCells(lines[i++]));
       html+=`<div class="task-table"><table><thead><tr>${headers.map(c=>`<th scope="col">${inline(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${headers.map((_,n)=>`<td>${inline(row[n]||'')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;continue;
