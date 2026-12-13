@@ -94,26 +94,48 @@ function form(title, submitText, submit) {
   return {wrapper, fields, finish: () => fields.append(submitButton)};
 }
 function articleUrl(slug) {
-  return '/insights/?article=' + encodeURIComponent(slug);
+  return '/insights/' + encodeURIComponent(slug) + '/';
 }
+
+function articleImage(source, alt, featured = false) {
+  const url = safeLink(source);
+  if (!url) return node('span', alt);
+  const image = node('img', null, 'catalog-image');
+  image.src = url;
+  image.alt = alt;
+  image.decoding = 'async';
+  if (featured) image.fetchPriority = 'high';
+  else image.loading = 'lazy';
+  return image;
+}
+
+async function renderBody(body) {
+  const {markdown} = await import('/app/task-content.js');
+  const prose = node('div', null, 'article-body');
+  // The shared renderer escapes raw HTML. Resolve uploaded images against the API.
+  prose.innerHTML = markdown(String(body || ''), {headingOffset: 0, imageUrl: safeLink});
+  return prose;
+}
+
 async function renderInsights() {
-  const slug = new URLSearchParams(location.search).get('article');
+  const path = location.pathname.match(/^\/insights\/([^/]+)\/?$/);
+  const slug = path ? decodeURIComponent(path[1]) : new URLSearchParams(location.search).get('article');
   if (slug) {
     const article = await fetchJson('/v1/insights/article?slug=' + encodeURIComponent(slug));
+    const canonical = articleUrl(article.slug || slug);
+    if (!path) history.replaceState(null, '', canonical + location.hash);
+    document.title = article.title + ' — Daemons.ai';
+    document.querySelector('link[rel=canonical]').href = new URL(canonical, location.origin);
+    const main = document.querySelector('main');
+    main.classList.add('article-page');
+    main.querySelector('h1').remove();
+    main.querySelector('.catalog-lead').remove();
     const panel = node('article', null, 'catalog-article');
-    panel.append(link('All insights', '/insights/'), node('h2', article.title));
+    panel.append(link('← All insights', '/insights/'), node('h1', article.title));
+    if (article.summary) panel.append(node('p', article.summary, 'article-summary'));
     if (article.author) panel.append(node('small', 'By ' + article.author));
-    const image = safeLink(article.image);
-    if (image) {
-      const img = node('img', null, 'catalog-image');
-      img.src = image;
-      img.alt = '';
-      panel.append(img);
-    }
-    if (article.summary) panel.append(node('p', article.summary));
-    for (const paragraph of String(article.body || '').split(/\n\s*\n/)) {
-      if (paragraph.trim()) panel.append(node('p', paragraph));
-    }
+    if (article.image) panel.append(articleImage(article.image, '', true));
+    panel.append(await renderBody(article.body));
     content.append(panel);
   } else {
     const {items = []} = await fetchJson('/v1/insights/feed');
@@ -122,6 +144,7 @@ async function renderInsights() {
       const card = node('article', null, 'catalog-card');
       const heading = node('h2');
       heading.append(link(article.title, articleUrl(article.slug)));
+      if (article.image) card.append(articleImage(article.image, ''));
       card.append(heading);
       if (article.summary) card.append(node('p', article.summary));
       grid.append(card);

@@ -5,6 +5,8 @@ async function corporateSite(page) {
   const files = {
     '/insights/': ['insights/index.html', 'text/html'],
     '/market/': ['market/index.html', 'text/html'],
+    '/insights/one-daemon/': ['insights/index.html', 'text/html'],
+    '/app/task-content.js': ['app/task-content.js', 'text/javascript'],
     '/catalog.js': ['catalog.js', 'text/javascript'],
     '/catalog.css': ['catalog.css', 'text/css'],
     '/site.css': ['site.css', 'text/css']
@@ -21,13 +23,17 @@ test('published article links reload and render untrusted body as text', async (
   await page.route('https://api.daemons.ai/v1/insights/**', route => {
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith('/session')) return route.fulfill({status: 401, json: {}});
-    if (path.endsWith('/article')) return route.fulfill({json: {title: 'One Daemon per job', body: '<script>invalid()</script>'}});
+    if (path.endsWith('/article')) return route.fulfill({json: {title: 'One Daemon per job', image: '/files/cover', body: '## A heading\n\nA wrapped\nparagraph.\n\n![Example](/files/body)\n\n<script>invalid()</script>'}});
     return route.fulfill({json: {items: [{title: 'One Daemon per job', slug: 'one-daemon'}]}});
   });
   await page.goto('/insights/');
   await page.getByRole('link', {name: 'One Daemon per job'}).click();
   await expect(page.getByRole('heading', {name: 'One Daemon per job'})).toBeVisible();
   await expect(page.getByText('<script>invalid()</script>', {exact: true})).toBeVisible();
+  await expect(page).toHaveURL(/\/insights\/one-daemon\/$/);
+  await expect(page.locator('article h2')).toHaveText('A heading');
+  await expect(page.locator('article img').first()).toHaveAttribute('src', 'https://api.daemons.ai/files/cover');
+  await expect(page.getByAltText('Example')).toHaveAttribute('src', 'https://api.daemons.ai/files/body');
   await page.reload();
   await expect(page.getByRole('heading', {name: 'One Daemon per job'})).toBeVisible();
 });
