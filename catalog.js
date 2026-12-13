@@ -225,7 +225,7 @@ async function renderEditor(editor) {
       draft.finish();
       card.append(draft.wrapper);
     }
-    if (roles.has('strategist') && !own && task.status === 'submitted') {
+    if (roles.has('strategist') && task.status === 'submitted') {
       card.append(node('p', task['draft-content']?.body, 'catalog-article'));
       const review = form('Review article', 'Request changes', async values => {
         await sendEvent('attention/review-task', {'task-id': task.id, decision: 'reject', feedback: values.get('feedback')});

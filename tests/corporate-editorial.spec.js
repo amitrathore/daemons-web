@@ -54,3 +54,37 @@ test('market distinguishes Daemons checkout from partner listings', async ({page
   await page.getByRole('button', {name: 'Continue to checkout'}).click();
   await expect(page).toHaveURL('https://shop.example.test/plus');
 });
+
+test('only a strategist can explicitly approve their own submitted article', async ({page}) => {
+  await corporateSite(page);
+  const events = [];
+  await page.route('https://api.daemons.ai/v1/insights/**', route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/session')) return route.fulfill({json: {csrf: 'fixture', seats: [
+      {'seat-id': 'writer', 'player-name': 'writer', 'player-roles': ['creator']},
+      {'seat-id': 'editor', 'player-name': 'editor', 'player-roles': ['creator', 'strategist']}
+    ]}});
+    if (path.endsWith('/tasks')) {
+      const assignee = route.request().headers()['x-selected-seat'];
+      return route.fulfill({json: {items: [{id: 'article', assignee, status: 'submitted',
+        spec: {title: assignee + ' draft'}, 'draft-content': {body: 'Ready to review'}}]}});
+    }
+    if (path.endsWith('/events')) events.push(route.request().postDataJSON());
+    return route.fulfill({json: {items: []}});
+  });
+  await page.goto('/insights/');
+  const seat = page.getByLabel('Editorial seat');
+  const approve = page.getByRole('button', {name: 'Approve and publish'});
+  await seat.selectOption('writer');
+  await expect(page.getByText('writer draft')).toBeVisible();
+  await expect(approve).toHaveCount(0);
+  await seat.selectOption('editor');
+  await expect(page.getByText('editor draft')).toBeVisible();
+  page.once('dialog', dialog => dialog.dismiss());
+  await approve.click();
+  expect(events).toEqual([]);
+  page.once('dialog', dialog => dialog.accept());
+  await approve.click();
+  await expect.poll(() => events).toEqual([{'event/type': 'attention/review-task',
+    'event/data': {'task-id': 'article', decision: 'approve'}}]);
+});
