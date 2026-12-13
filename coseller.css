@@ -1,0 +1,39 @@
+.share-action, .cos-dialog button, #cos-panel button {
+  cursor:pointer; color:var(--purple); font:inherit; font-weight:600;
+  border:1px solid var(--control-line); background:var(--surface); border-radius:2rem; padding:.55rem 1rem;
+}
+button.share-action {display:block;margin-top:1rem}
+.closing .share-action {margin:1rem auto}
+.selected-offer, .share-action:hover {outline:2px solid var(--purple);outline-offset:3px}
+.cos-note {border-left:3px solid var(--purple);padding:.6rem 1rem;background:var(--surface);max-width:72ch}
+.cos-dialog, #cos-panel {color:var(--text);overflow-wrap:anywhere}
+.cos-dialog {width:min(92%,32rem);background:var(--surface);border:1px solid var(--line);border-radius:1.5rem;padding:1.6rem}
+.cos-dialog::backdrop {background:rgb(15 10 35 / .52)}
+.cos-dialog h2 {margin-top:0}
+.cos-dialog input, #cos-panel input {font:inherit;padding:.7rem;border:1px solid var(--control-line);border-radius:.6rem;color:inherit;background:transparent;max-width:100%;box-sizing:border-box}
+.cos-dialog input {width:100%}
+.cos-dialog a, #cos-panel a {color:var(--purple); text-decoration:underline; text-underline-offset:.2em}
+.cos-dialog > a, #cos-panel button + a {margin-inline:1rem}
+.cos-row {display:flex;align-items:center;flex-wrap:wrap;gap:1rem;margin:1.5rem 0}
+#cos-panel button[aria-pressed=true], #cos-panel button.primary-action, .cos-dialog button.primary-action {color:var(--on-accent);background:var(--purple)}
+.cos-metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:.75rem}
+.cos-metrics div, .cos-tree details {padding:1rem;border-radius:1rem;background:var(--surface);border:1px solid var(--line)}
+.cos-metrics dt {font-size:.95rem;color:var(--muted)}
+.cos-metrics dd {margin:0;font-size:2.25rem;letter-spacing:-.04em;font-weight:600}
+.cos-tree summary {cursor:pointer}
+.cos-tree details {margin-top:.6rem}
+#cos-panel table {width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+#cos-panel :is(th,td) {padding:.75rem .3rem;border-bottom:1px solid var(--line);text-align:right}
+#cos-panel :is(th,td):first-child {text-align:left;width:55%}
+#cos-status {color:var(--purple)}
+#cos-panel {margin-top:1.75rem}
+#cos-panel > p, #cos-panel form p, .cos-dialog p {max-width:68ch;margin-block:1rem}
+#cos-panel > a:first-child {display:inline-block;padding:.65rem 1.25rem;border-radius:2rem;background:var(--purple);color:var(--on-accent);text-decoration:none}
+.cos-dialog h2, .cos-tree h2 {font-size:1.55rem;line-height:1.2;margin-bottom:1rem}
+.cos-tree h2:not(:first-child) {margin-top:2rem}
+.cos-dialog > a {margin-left:0}
+@media(max-width:540px){
+  .cos-tree details details {padding:.6rem}
+  #cos-panel table {font-size:.85rem}
+  #cos-panel :is(th,td):first-child {width:35%}
+}
