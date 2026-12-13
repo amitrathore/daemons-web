@@ -166,3 +166,16 @@ test('Daemon groups and connection controls fit mobile in both themes',async({pa
  }
  await page.setViewportSize({width:1365,height:900});await page.screenshot({path:'test-results/connections-daemon-desktop.png',fullPage:true});
 });
+
+test('inactive grants offer fresh setup and approaching consent deadlines are visible',async({page})=>{
+ const state=await fixture(page);
+ state.rows[0].renew_until=new Date(Date.now()+86400000).toISOString();
+ await page.goto('/connections?group=connection');
+ await expect(page.getByText(/fresh consent within seven days/)).toBeVisible();
+ for(const status of ['expired','revoked']){
+  const group=page.locator('[data-connection-group='+status+']');
+  await group.locator('summary').first().click();
+  await expect(group.getByRole('link',{name:'Connection setup'})).toHaveAttribute('href','/connect');
+ }
+ expect(state.revokes).toHaveLength(0);
+});
