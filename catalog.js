@@ -117,6 +117,13 @@ async function renderBody(body) {
   return prose;
 }
 
+function shareAction(path) {
+  const action = node('button', 'Share to Earn', 'share-action');
+  action.type = 'button';
+  action.dataset.sharePath = path;
+  return action;
+}
+
 async function renderInsights() {
   const path = location.pathname.match(/^\/insights\/([^/]+)\/?$/);
   const slug = path ? decodeURIComponent(path[1]) : new URLSearchParams(location.search).get('article');
@@ -135,7 +142,7 @@ async function renderInsights() {
     if (article.summary) panel.append(node('p', article.summary, 'article-summary'));
     if (article.author) panel.append(node('small', 'By ' + article.author));
     if (article.image) panel.append(articleImage(article.image, '', true));
-    panel.append(await renderBody(article.body));
+    panel.append(await renderBody(article.body), shareAction(new URL(canonical, location.origin).pathname));
     content.append(panel);
   } else {
     const {items = []} = await fetchJson('/v1/insights/feed');
@@ -268,6 +275,11 @@ async function renderEditor(editor) {
   editor.append(board);
 }
 async function renderMarket() {
+  const selected = new URLSearchParams(location.search).get('offer');
+  function offer(element, id) {
+    element.append(shareAction('/market/?offer=' + encodeURIComponent(id)));
+    if (id === selected) element.classList.add('selected-offer');
+  }
   const {sellers = []} = await fetchJson('/v1/market/catalog');
   session = await fetchJson('/v1/market/session');
   if (!session) actions.append(login());
@@ -279,6 +291,7 @@ async function renderMarket() {
       if (seller.description) section.append(node('p', seller.description));
       const href = safeLink(seller.url);
       if (href) section.append(link('Visit partner site ↗', href));
+      offer(section, seller.id);
     } else {
       const grid = node('div', null, 'catalog-grid');
       for (const item of seller.listings) {
@@ -296,12 +309,14 @@ async function renderMarket() {
         } else {
           card.append(node('small', 'Checkout unavailable'));
         }
+        offer(card, item.id);
         grid.append(card);
       }
       section.append(grid);
     }
     content.append(section);
   }
+  content.querySelector('.selected-offer')?.scrollIntoView({block: 'center'});
   status.textContent = '';
 }
 

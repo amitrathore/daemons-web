@@ -48,7 +48,11 @@ export default {
       return new Response('Article not found', {status: 404});
     }
     const canonical = site + '/insights/' + encodeURIComponent(slug) + '/';
-    if (legacy || !url.pathname.endsWith('/')) return Response.redirect(canonical, 301);
+    if (legacy || !url.pathname.endsWith('/')) {
+      const ref = url.searchParams.get('ref');
+      if (ref && /^[a-zA-Z0-9_-]{1,80}$/.test(ref)) return Response.redirect(canonical + '?ref=' + ref, 302);
+      return Response.redirect(canonical, 301);
+    }
     const response = await fetch(api + '/v1/insights/article?slug=' + encodeURIComponent(slug));
     if (response.status === 404) return new Response('Article not found', {status: 404});
     if (!response.ok) return new Response('Article temporarily unavailable', {status: 503});
