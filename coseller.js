@@ -206,7 +206,7 @@ async function render() {
   panel.setAttribute('aria-busy', 'false');
   status.textContent = '';
   if (!session) {
-    panel.append(link('Sign in with Intergraph', api + '/auth/login?return_to=' + encodeURIComponent(location.pathname)),
+    panel.append(link('Sign in', api + '/auth/login?return_to=' + encodeURIComponent(location.pathname)),
       element('p', 'Choose a public handle after sign-in. Joining as a Coseller is a separate choice.'));
     return;
   }
