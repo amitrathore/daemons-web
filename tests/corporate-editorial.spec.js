@@ -145,13 +145,19 @@ test('first participation, separate opt-in and sharing the original article', as
   await expect(page.getByText(/Full network/)).toHaveCount(0);
 });
 
-test('signed out homepage sharing leads to Intergraph with a dashboard return path', async ({page}) => {
+test('signed out entry points use Sign in and preserve each return path', async ({page}) => {
   await corporateSite(page);
-  await page.route('https://api.daemons.ai/v1/coseller/**', route => route.fulfill({status:401,json:{}}));
+  await page.route('https://api.daemons.ai/v1/{coseller,insights,market}/**', route =>
+    route.request().url().endsWith('/session')
+      ? route.fulfill({status:401,json:{}})
+      : route.fulfill({json:{}}));
   await page.goto('/');
   await page.locator('.share-action').click();
-  await expect(page.getByRole('link', {name:'Sign in with Intergraph'})).toHaveAttribute('href',
-    'https://api.daemons.ai/auth/login?return_to=%2Fcoseller%2F');
+  for (const path of ['/coseller/', '/coseller/network/', '/insights/', '/market/']) {
+    if (path !== '/coseller/') await page.goto(path);
+    await expect(page.getByRole('link', {name:'Sign in', exact:true})).toHaveAttribute('href',
+      'https://api.daemons.ai/auth/login?return_to=' + encodeURIComponent(path));
+  }
 });
 
 test('operator can expand the full tree on a mobile screen', async ({page}) => {

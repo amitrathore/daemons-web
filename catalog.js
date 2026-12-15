@@ -42,7 +42,7 @@ function button(text, fn, primary = false) {
   return item;
 }
 function login() {
-  return link('Sign in with Intergraph', api + '/auth/login?return_to=' + encodeURIComponent('/' + page + '/'));
+  return link('Sign in', api + '/auth/login?return_to=' + encodeURIComponent('/' + page + '/'));
 }
 async function fetchJson(path, body, useSeat = false) {
   const headers = {};
