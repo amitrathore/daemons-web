@@ -9,8 +9,8 @@ async function fixture(page){
   if(p==='session')data={account:{email:'owner@example.test'},csrf:'csrf'};
   else if(p==='daemons')data=state.daemons;
   else if(p==='connections')data=[state.row];
-  else if(p===`connections/${conn}/daemons`&&r.method()==='GET')data={connection_id:conn,requests:state.requests,available:state.daemons.filter(d=>!state.row.daemon_ids.includes(d.id)).map(d=>({id:d.id,name:d.draft.name,access_role:'manager',needs_manager_approval:false}))};
-  else if(p===`connections/${conn}/daemons`){const body=r.postDataJSON();expect(r.headers()['x-csrf-token']).toBe('csrf');state.adds.push(body);state.row.daemon_ids=[...state.row.daemon_ids,...body.daemon_ids];data={};}
+  else if(p===`connections/${conn}/daemons`&&r.method()==='GET')data={connection_id:conn,workspaces:state.groups,requests:state.requests,available:state.daemons.filter(d=>!state.row.daemon_ids.includes(d.id)).map(d=>({id:d.id,name:d.draft.name,access_role:'manager',needs_manager_approval:false}))};
+  else if(p===`connections/${conn}/daemons`){const body=r.postDataJSON();expect(r.headers()['x-csrf-token']).toBe('csrf');state.adds.push(body);state.row.daemon_ids=[...state.row.daemon_ids,...(body.daemon_ids||[])];data={};}
   else if(p===`connections/${conn}/requests`){const body=r.postDataJSON();state.decisions.push(body);state.requests=[];state.row.pending_requests=0;if(body.approve)state.row.daemon_ids=[...state.row.daemon_ids,incident];data={};}
   else throw Error(p);
   await route.fulfill({json:data});});
@@ -36,4 +36,18 @@ test('add Daemons to a connection without reconnecting, and approve the assistan
  await card.getByText('Permissions and Daemons').click();
  await expect(card.getByRole('link',{name:'Incident Scribe'})).toBeVisible();
  await expect(card.getByRole('link',{name:'Release Captain'})).toBeVisible();
+});
+
+test('creation and removal change only the chosen workspace',async({page})=>{
+ const state=await fixture(page);
+ state.groups=[{id:'team',kind:'org',name:'Launch',eligible:true,selected:true,create:false}];
+ await page.goto('/connections?group=connection');
+ const card=page.locator(`[data-connection="${conn}"]`);
+ await card.locator('[data-add-daemons] summary').click();
+ await card.getByText('Allow creation').click();
+ await expect(page.getByText('Workspace access updated.')).toBeVisible();
+ await card.locator('[data-add-daemons] summary').click();
+ page.once('dialog',dialog=>dialog.accept());
+ await card.getByText('Remove workspace access').click();
+ await expect.poll(()=>state.adds).toEqual([{workspace_id:'team',create:true},{workspace_id:'team',remove_workspace:true}]);
 });
