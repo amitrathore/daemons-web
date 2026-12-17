@@ -1,13 +1,15 @@
 export async function billingPage({main,api,esc,notify}){
   const draw=data=>{
     const {plan_name,interval,status,used,limit,current_period_end,cancel_at_period_end,enforced}=data;
+    const cents={month:{Plus:1999,Pro:3999,Team:7999,Business:15999,Scale:29999},year:{Plus:19990,Pro:39990,Team:79990,Business:159990,Scale:299990}}[interval]?.[plan_name];
+    const price=cents?new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(cents/100):'';
     const available=Math.max(0,limit-used);
     const date=current_period_end?new Date(current_period_end).toLocaleDateString(undefined,{dateStyle:'medium'}):'';
     const warning=used>limit?'You are over your allowance. Existing work and access are preserved.'
       :used===limit?'You have used all your units.':used>=limit*.8?'You are approaching your plan limit.':'';
     const transfer=(workspace,request,action,label,units)=>`<button class="secondary" data-ws="${esc(workspace)}" data-request="${esc(request)}" data-action="${action}" data-units="${units}">${label}</button>`;
     main.innerHTML=`<div class="eyebrow">Account billing</div><h1>${esc(plan_name)} plan</h1>
-      <p>${interval==='year'?'Annual':interval==='month'?'Monthly':''}
+      <p>${price} ${interval==='year'?'Annual':interval==='month'?'Monthly':''}
       ${status==='past_due'?'Payment retry pending.':status==='suspended'?'Paid access suspended.':date?(cancel_at_period_end?'Paid access ends ':'Next renewal ')+esc(date):''}</p>
       <section class="panel"><h2>${used} of ${limit} units used</h2>
       <progress aria-label="Units used" value="${Math.min(limit,used)}" max="${limit}"></progress>

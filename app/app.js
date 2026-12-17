@@ -92,6 +92,17 @@ async function home() {
   main.innerHTML='<p role="status">Loading your Daemons…</p>';
   const daemons = await api('control-room');
   main.innerHTML = `<div class="toolbar room-heading"><div><div class="eyebrow">Your control room</div><h1>Your Daemons<span class="heading-dot">.</span></h1><p>Big ideas. Clear next steps. Work that keeps moving.</p></div>${canCreateHere()?'<a class="button" href="/new">+ Create a Daemon</a>':''}</div>${daemons.length?`<div class="room-tools"><label class="search-box">Search Daemons<input id="daemon-search" type="search" placeholder="Find a Daemon…"></label><details class="onboarding"><summary>Getting started</summary>${gettingStarted()}</details></div><div class="grid daemon-grid" id="daemon-grid"></div><p id="no-matches" hidden>No Daemons match your search.</p>`:`<div class="empty"><img class="empty-familiar" src="/assets/soul-familiar-v2.png" alt="" width="120" height="120"><h2>Your first Daemon starts with a purpose.</h2><p>Give a thread of responsibility a home. Then connect an assistant and add its first task.</p>${canCreateHere()?'<a href="/new" class="button">Create a Daemon</a>':'<p>Daemons shared with you will appear here. Ask an Org member to create one.</p>'}</div>`}`;
+  if(session.billing_visible){
+    const heading=main.querySelector('.room-heading');
+    api('billing').then(data=>{
+      if(!heading?.isConnected||data.used<data.limit*.8)return;
+      const warning=document.createElement('p');
+      warning.className='panel';
+      warning.textContent=`Your account uses ${data.used} of ${data.limit} units across sponsored workspaces. `;
+      const link=document.createElement('a');link.href='/billing';link.textContent='Review usage';
+      warning.append(link);heading.after(warning);
+    }).catch(()=>{}); // Billing outages must not interrupt the control room.
+  }
   await sharedWithYou();
   if(!daemons.length)return;
   const priority=d=>d.work_summary?.counts?.approval?0:d.work_summary?.counts?.attention?1:d.work_summary?.counts?.working?2:d.work_summary?.counts?.queued?3:4;
