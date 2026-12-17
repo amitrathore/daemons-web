@@ -1,0 +1,26 @@
+#main{padding-block:clamp(32px,6vw,90px);max-width:1120px}
+#main section{margin-bottom:48px;padding-block:0}
+#main h1{font-size:clamp(2.4rem,6vw,4.8rem);line-height:1.07;letter-spacing:-.052em;max-width:870px;margin:12px 0 22px}
+#main h2{font-size:clamp(1.45rem,3vw,2rem);margin:0;letter-spacing:-.035em}
+#main p{max-width:660px;color:var(--muted);line-height:1.6;margin:10px 0}
+#main a,#main .match{color:var(--purple);font-weight:750}
+#main .estimate{display:grid;grid-template-columns:1.6fr 1fr;gap:28px;background:var(--surface-alt);padding:clamp(18px,4vw,38px);border-radius:26px;align-items:center}
+.result{background:var(--surface);border-radius:20px;padding:22px;overflow-wrap:anywhere}
+output{font-size:1.65rem;font-weight:800;line-height:1.3}
+#groups>div,.compare,.compare div{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:14px}
+#groups label{flex:1;min-width:100px;font-weight:650;font-size:.88rem}
+#main input,#main button{display:block;background:var(--surface);border:1px solid var(--control-line);padding:10px 14px;color:var(--text);border-radius:12px;font:inherit;min-height:44px}
+#main input{width:100%;margin-top:6px}
+#main button{cursor:pointer;font-weight:700;font-size:.9rem}
+#main button[aria-pressed=true]{background:var(--text);color:var(--bg)}
+.compare{align-items:center;justify-content:space-between}
+.compare div{margin:0}
+#tiers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(235px,100%),1fr));gap:14px}
+#tiers article{padding:22px;border-radius:18px;border:1px solid var(--line);background:var(--surface)}
+#tiers h3{font-size:1.25rem;margin:0}
+#tiers strong{font-size:1.65rem;letter-spacing:-.04em}
+#tiers a{display:block;margin-top:14px}
+#tiers .fit{outline:2px solid var(--purple)}
+.questions details{padding:18px 0;border-bottom:1px solid var(--line)}
+.questions summary{cursor:pointer;font-weight:700}
+@media(max-width:720px){#main .estimate{grid-template-columns:1fr}}

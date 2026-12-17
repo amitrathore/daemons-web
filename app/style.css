@@ -221,3 +221,7 @@ dialog{color:var(--text);background:var(--surface);border:1px solid var(--line);
 .consent-group .actions{margin:.6rem 0}
 #consent .actions{flex-wrap:wrap}
 #consent .check{overflow-wrap:anywhere}
+.billing-row{padding:14px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.billing-row summary{cursor:pointer;font-weight:700;color:var(--purple)}
+.billing-row form{max-width:440px}
+.panel progress{width:100%;height:20px;accent-color:var(--purple)}
