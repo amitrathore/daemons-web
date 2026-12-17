@@ -1,9 +1,18 @@
+import {workspaceLabel} from './collaboration.js';
 import {shortConnection} from './connection-identity.js';
 import {mountAutomaticPickup} from './automatic-pickup.js';
 
-export async function mountConnections({main,api,notify,esc,dateLabel,permissionLabels,readableKey}) {
-  const [rows,daemons]=await Promise.all([api('connections'),api('daemons')]);
-  const daemonName=d=>d.draft?.name||d.published_definition?.name||'Daemon';
+export async function mountConnections({main,api,session,workspaces=[],notify,esc,dateLabel,permissionLabels,readableKey}) {
+  async function loadDaemons(){
+    if(!workspaces.length)return api('daemons');
+    const lists=await Promise.all(workspaces.map(async w=>{
+      const items=await api('daemons?workspace_id='+encodeURIComponent(w.id));
+      return items.map(d=>({...d,workspaceLabel:workspaceLabel(w,session)}));
+    }));
+    return lists.flat();
+  }
+  const [rows,daemons]=await Promise.all([api('connections'),loadDaemons()]);
+  const daemonName=d=>(d.workspaceLabel?d.workspaceLabel+' · ':'')+(d.draft?.name||d.display_definition?.name||d.published_definition?.name||'Daemon');
   const names=new Map(daemons.map(d=>[d.id,daemonName(d)]));
   const stamp=value=>Number.isFinite(Date.parse(value))?Date.parse(value):0;
   const status=row=>row.revoked?'revoked':stamp(row.expires_at)>Date.now()?'active':'expired';
@@ -29,7 +38,7 @@ export async function mountConnections({main,api,notify,esc,dateLabel,permission
       ${state!=='active'?'<p class="helper">Start a fresh Daemons connection from your assistant. If it only shows “Added”, disconnect its stored Daemons credential in the assistant settings and add Daemons again. Complete sign-in in your system browser, then ask the assistant to list its Daemons before resuming work. <a href="/connect">Connection setup</a></p>':needsConsentSoon?'<p class="helper">This connection will need fresh consent within seven days. Plan to sign in again from your assistant before scheduled work.</p>':''}
       ${daemon?.id==='other'?`<p class="helper">${(row.daemon_ids||[]).length?'Daemon details unavailable.':'No Daemon selected.'}</p>`:''}
       <details class="connection-permissions"><summary>${canonical?'Permissions and Daemons':'Permissions'}</summary><h4>Allowed to</h4><ul class="permission-list">${(row.scopes||[]).map(scope=>`<li>${esc(permissionLabels[scope]||readableKey(scope))}</li>`).join('')}</ul>${canonical?`<h4>For these Daemons</h4>${knownIds.length?`<ul>${knownIds.map(id=>`<li><a href="/daemons/${esc(id)}">${esc(names.get(id))}</a></li>`).join('')}</ul>`:''}${!(row.daemon_ids||[]).length?'<p>No Daemon selected. Create permission applies to Daemons this assistant creates.</p>':knownIds.length<row.daemon_ids.length?'<p>Some Daemon details are unavailable.</p>':''}`:''}</details>
-      ${canonical&&state==='active'?`<details class="connection-add-daemons" data-add-daemons><summary>Add Daemons${row.pending_requests?` · ${row.pending_requests} waiting`:''}</summary><div data-add-daemons-body><p class="helper">Loading…</p></div></details>`:''}
+      ${canonical&&state==='active'?`<details class="connection-add-daemons" data-add-daemons><summary>Add Daemons${workspaces.length?' or manage workspaces':''}${row.pending_requests?` · ${row.pending_requests} waiting`:''}</summary><div data-add-daemons-body><p class="helper">Loading…</p></div></details>`:''}
       ${(row.scopes||[]).includes('work:execute')&&state==='active'&&pickupIds.length?`<details class="connection-pickup"><summary>${canonical?'Automatic pickup by Daemon':'Automatic pickup'}</summary>${pickupIds.map(id=>`<section>${canonical?`<h4>${esc(names.get(id))}</h4>`:''}<div data-pickup-daemon="${esc(id)}" data-pickup-connection="${esc(row.id)}"></div></section>`).join('')}</details>`:''}
       ${canonical?(!row.revoked?'<p class="helper connection-revoke-scope">This removes the connection’s access to every Daemon it can use.</p><button type="button" class="danger" data-revoke>Remove access to all Daemons</button>':'<p class="helper">This connection can no longer use Daemons.ai.</p>'):''}
     </section>`;
@@ -83,11 +92,35 @@ export async function mountConnections({main,api,notify,esc,dateLabel,permission
     let view;
     try{view=await api(`connections/${row.id}/daemons`);}
     catch(errorResult){body.innerHTML=`<p class="error">${esc(errorResult.message)}</p>`;return;}
-    const option=d=>`<option value="${esc(d.id)}">${esc(d.name)}</option>`;
+    const groups=view.workspaces||[];
+    const label=w=>workspaceLabel(w,session);
+    const choiceName=d=>{
+      const group=groups.find(w=>w.id===d.workspace_id);
+      return group?label(group)+' · '+d.name:d.name;
+    };
+    const controls=groups.length?`<h4>Workspace access</h4>${groups.filter(w=>w.selected||w.eligible).map(w=>`
+      <div class="list-row"><strong>${esc(label(w))}</strong>
+      <div class="actions">
+        ${w.eligible?`<button type="button" class="secondary" data-workspace="${esc(w.id)}" data-create="${!w.create}">${w.create?'Stop creation':'Allow creation'}</button>`:''}
+        ${w.selected?`<button type="button" class="danger" data-workspace="${esc(w.id)}">Remove workspace access</button>`:''}
+      </div></div>`).join('')}
+      <p class="helper">Stopping creation keeps existing Daemons connected. Removing workspace access also stops this assistant’s active tasks there.</p>`:'';
+    const option=d=>`<option value="${esc(d.id)}">${esc(choiceName(d))}</option>`;
     const requests=view.requests.map(r=>`<li class="list-row" data-request="${esc(r.id)}"><strong>${esc(r.requested_name)}</strong>${r.reason?`<p class="helper">${esc(r.reason)}</p>`:''}${r.daemon_id?'':`<label>Which Daemon?<select name="daemon">${view.available.map(option).join('')}</select></label>`}<div class="actions"><button type="button" data-approve${!r.daemon_id&&!view.available.length?' disabled':''}>Approve</button><button type="button" class="secondary" data-dismiss>Dismiss</button></div></li>`).join('');
-    const choices=view.available.map(d=>`<label class="checkbox"><input type="checkbox" name="daemon" value="${esc(d.id)}"> ${esc(d.name)}${d.needs_manager_approval?' <span class="helper">(waits for its manager’s approval)</span>':''}</label>`).join('');
-    body.innerHTML=`${requests?`<h4>Requested by the assistant</h4><ul class="request-list">${requests}</ul>`:''}<h4>Add Daemons</h4>${choices?`<form data-add-form>${choices}<div class="actions"><button>Add selected</button></div></form>`:'<p class="helper">Every Daemon in this workspace is already available to this connection.</p>'}<p class="helper">The assistant can use added Daemons right away, with the permissions it already has. No reconnect needed.</p>`;
+    const choices=view.available.map(d=>`<label class="checkbox"><input type="checkbox" name="daemon" value="${esc(d.id)}"> ${esc(choiceName(d))}${d.needs_manager_approval?' <span class="helper">(waits for its manager’s approval)</span>':''}</label>`).join('');
+    body.innerHTML=`${controls}${requests?`<h4>Requested by the assistant</h4><ul class="request-list">${requests}</ul>`:''}<h4>Add Daemons</h4>${choices?`<form data-add-form>${choices}<div class="actions"><button>Add selected</button></div></form>`:'<p class="helper">No more Daemons are available to add.</p>'}<p class="helper">Added Daemons use the existing permissions once approved. No reconnect needed.</p>`;
     const done=async(message)=>{await refreshRow(row);render();notify(message);};
+    for(const button of body.querySelectorAll('[data-workspace]'))button.onclick=async()=>{
+      const workspace_id=button.dataset.workspace;
+      const remove=button.dataset.create===undefined;
+      if(remove&&!confirm('Remove this assistant’s access to '+label(groups.find(w=>w.id===workspace_id))+' and stop its active tasks there?'))return;
+      button.disabled=true;
+      try{
+        const change=remove?{workspace_id,remove_workspace:true}:{workspace_id,create:button.dataset.create==='true'};
+        await api(`connections/${row.id}/daemons`,{method:'POST',body:JSON.stringify(change)});
+        await done('Workspace access updated.');
+      }catch(error){notify(error.message);button.disabled=false;}
+    };
     const form=body.querySelector('[data-add-form]');
     if(form)form.onsubmit=async event=>{
       event.preventDefault();

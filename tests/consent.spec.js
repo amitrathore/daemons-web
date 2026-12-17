@@ -10,7 +10,7 @@ async function fixture(page,{scopes=all,shared=false,expired=false,expireAfterSa
   else if(p==='workspaces')data={items:[{id:account,kind:'personal',role:'owner',name:'Personal'},{id:org,kind:'org',role:'member',name:'Launch team'}]};
   else if(p==='daemons'&&r.method()==='POST'){
    expect(r.headers()['x-csrf-token']).toBe('csrf-only');const body=r.postDataJSON();state.created.push(body);state.daemons.push({id:daemon,draft:body.definition});data=state.daemons[0];if(expireAfterSave)state.expired=true;
-  } else if(p==='daemons')data=state.daemons;
+  } else if(p==='daemons')data=shared&&url.searchParams.get('workspace_id')===org?[{id:'shared',display_definition:{name:'Team editor'},access_role:'editor'}]:state.daemons;
   else if(p==='authorization/request'&&r.method()==='POST'){state.consent=r.postDataJSON();data={redirect_to:'http://127.0.0.1:8096/connected'};}
   else if(p==='authorization/request'){
    if(state.expired){await route.fulfill({status:400,json:{error:'invalid_request',error_description:'This authorization request expired. Start again from your assistant.'}});return;}
@@ -70,14 +70,23 @@ test('existing Daemons require explicit selection and zero permissions cannot be
  for(const box of await page.locator('[name=scope]').all())await box.uncheck();
  await expect(allow).toBeDisabled();expect(state.consent).toBeNull();
 });
-test('shared workspace omits creation scope and explains manager approval',async({page})=>{
+test('workspace selection and creation destinations are independent',async({page})=>{
  const state=await fixture(page,{shared:true,existing:true});
- await page.getByLabel('Workspace',{exact:true}).selectOption(org);
- await expect(page.getByText(/Shared Daemons require a manager’s approval/)).toBeVisible();
- await expect(page.locator('[name=scope][value="daemons:create"]')).toHaveCount(0);
- await expect(page.getByRole('button',{name:'Allow selected access'})).toBeDisabled();
- await page.getByLabel(definition.name,{exact:true}).check();await page.getByRole('button',{name:'Allow selected access'}).click();await expect(page).toHaveURL(/connected/);
- expect(state.consent).toEqual({daemon_ids:[daemon],workspace_id:org,scopes:all.filter(s=>s!=='daemons:create')});
+ await expect(page.getByText('Needs manager approval')).toBeVisible();
+ await expect(page.locator('#allow')).toBeDisabled();
+ const groups=page.locator('.consent-group');
+ await page.getByRole('button',{name:'Select all',exact:true}).first().click();
+ await expect(page.locator('[name=daemon]:checked')).toHaveCount(2);
+ await expect(page.locator('[name=destination]:checked')).toHaveCount(0);
+ await page.getByLabel('Create in Launch team').check();
+ await page.getByRole('button',{name:'Unselect all',exact:true}).first().click();
+ await expect(page.locator('[name=daemon]:checked')).toHaveCount(0);
+ await expect(page.locator('#allow')).toBeEnabled();
+ for(const group of await groups.all())await group.getByText('Select all',{exact:true}).click();
+ await groups.first().getByText('Unselect all',{exact:true}).click();
+ await expect(page.getByLabel('Create in Launch team')).toBeChecked();
+ await page.locator('#allow').click();await expect(page).toHaveURL(/connected/);
+ expect(state.consent).toEqual({daemon_ids:['shared'],create_workspace_ids:[org],scopes:[...all.filter(s=>s!=='daemons:create'),'daemons:create']});
 });
 test('expired request gives restart instructions instead of an empty list',async({page})=>{
  await fixture(page,{expired:true});await expect(page.getByRole('heading',{name:'This connection request expired'})).toBeVisible();
