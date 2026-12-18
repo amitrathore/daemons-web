@@ -4,7 +4,7 @@ import {mountConsent} from './consent.js';
 import {definitionFields,definitionFromForm} from './definition.js';
 import {mountTools} from './tools.js';
 import {gameConnections} from './game-connections.js';
-import {workspacePicker,workspaceLabel,workspacePage,invitationPage,mountSharing,can} from './collaboration.js';
+import {workspacePicker,workspaceLabel,workspacePage,mountSharing,can} from './collaboration.js';
 import {checkInText} from './execution.js';
 import {mountConnections} from './connections.js';
 import {avatar,defaults} from './identity.js';
@@ -27,7 +27,7 @@ async function api(path, options={}) {
   if(session?.collaboration_enabled&&currentWorkspace&&!new URLSearchParams(path.split('?')[1]||'').has('workspace_id')&&(/^(daemons|control-room|connections)(\?|$)/.test(path)||/^connections\//.test(path)))path+=(path.includes('?')?'&':'?')+'workspace_id='+encodeURIComponent(currentWorkspace);
   const response = await fetch(`${API}/v1/${path}`, {...options, headers, credentials:'include'});
   let data; try { data = await response.json(); } catch { throw new Error('We couldn’t read the response. Please try again.'); }
-  if (!response.ok) { if(response.status === 401) login(); throw Object.assign(new Error(data.error_description || data.error || 'Please try again.'), {code:data.error,status:response.status}); }
+  if (!response.ok) { if(response.status === 401&&location.pathname!=='/invite') login(); throw Object.assign(new Error(data.error_description || data.error || 'Please try again.'), {code:data.error,status:response.status}); }
   return presentation(data);
 }
 function notify(message) { const el=document.querySelector('#notice'); el.textContent=message;
@@ -38,7 +38,7 @@ function notify(message) { const el=document.querySelector('#notice'); el.textCo
  el.style.display='block'; clearTimeout(notify.timer); notify.timer=setTimeout(()=>el.style.display='none',6000); }
 function bind(selector, event, fn) { const el=document.querySelector(selector); if(el) el.addEventListener(event, async e=>{e.preventDefault(); const button=e.submitter || (e.currentTarget.tagName==='BUTTON' ? e.currentTarget : null); if(button)button.disabled=true; try { await fn(e); } catch(error){notify(error.message);} finally {if(button)button.disabled=false;} }); }
 const post=(path,data={},headers={})=>api(path,{method:'POST',body:JSON.stringify(data),headers});
-function login() {if(location.pathname==='/invite'){main.innerHTML=`<h1>Sign in to accept your invitation</h1><p>Your invitation stays in this tab. Log in in a separate tab, then return here and refresh.</p><a class="button" target="_blank" rel="noopener" href="${API}/auth/login?return_to=%2F">Log in with Intergraph</a><button id="invite-refresh">I’m signed in — refresh</button>`;document.querySelector('#invite-refresh').onclick=()=>location.reload();return;}main.innerHTML=`<div class="login"><img class="welcome-familiar" src="/assets/soul-familiar-v2.png" alt="" width="160" height="160"><div class="eyebrow">Your AI assistants. Your direction.</div><h1>A home for your Daemons.</h1><p>A Daemon gives your assistants a lasting purpose, shared memory, and a place to carry work forward. Create one, connect an assistant you already use, and give it tasks. Follow progress and results here.</p>${location.search.includes('error=')?'<p class="error">Login couldn’t be completed. Please try again.</p>':''}<a class="button" href="${API}/auth/login?return_to=${encodeURIComponent(location.pathname==='/login'?'/':location.pathname+location.search)}">Log in with Intergraph →</a></div>`;}
+function login() {main.innerHTML=`<div class="login"><img class="welcome-familiar" src="/assets/soul-familiar-v2.png" alt="" width="160" height="160"><div class="eyebrow">Your AI assistants. Your direction.</div><h1>A home for your Daemons.</h1><p>A Daemon gives your assistants a lasting purpose, shared memory, and a place to carry work forward. Create one, connect an assistant you already use, and give it tasks. Follow progress and results here.</p>${location.search.includes('error=')?'<p class="error">Login couldn’t be completed. Please try again.</p>':''}<a class="button" href="${API}/auth/login?return_to=${encodeURIComponent(location.pathname==='/login'?'/':location.pathname+location.search)}">Log in with Intergraph →</a></div>`;}
 const permissionLabels = {
   'tools:use': 'Use approved connected tools during assigned tasks',
   'memory:write': 'Save and archive shared Daemon memory',
@@ -103,6 +103,7 @@ async function home() {
       warning.append(link);heading.after(warning);
     }).catch(()=>{}); // Billing outages must not interrupt the control room.
   }
+  if(session.collaboration_enabled)import('./invitation.js').then(m=>m.invitationInbox({main,api,esc})).catch(()=>{});
   await sharedWithYou();
   if(!daemons.length)return;
   const priority=d=>d.work_summary?.counts?.approval?0:d.work_summary?.counts?.attention?1:d.work_summary?.counts?.working?2:d.work_summary?.counts?.queued?3:4;
@@ -228,10 +229,19 @@ async function authorize() {
   if (!id) throw new Error('Start the connection from your assistant.');
   await mountConsent({main,api,post,esc,notify,id,session,workspaces,workspace:currentWorkspace||session.account.id,canCreate:canCreateHere(),permissionLabels});
 }
-async function start(){try{session=await api('session');if(session.collaboration_enabled){let selected;try{selected=localStorage.getItem('daemons.workspace');}catch{}const picker=await workspacePicker({api,session,esc,selected,onChange:value=>{try{localStorage.setItem('daemons.workspace',value);}catch{}location.reload();}});workspaces=picker.items;currentWorkspace=picker.current;}document.querySelector('#account').innerHTML=`<span>${esc(session.account.email || 'Your account')}</span><button class="secondary" id="logout">Log out</button>`;bind('#logout','click',async()=>{const result=await post('logout');session=null;location.assign(result.logout_url);});document.querySelector('a[data-games-link]').hidden=!session.embed_enabled;if(session.billing_visible){
+async function start(){try{session=await api('session');if(session.collaboration_enabled){let selected;try{selected=new URLSearchParams(location.search).get('workspace_id')||localStorage.getItem('daemons.workspace');}catch{}const picker=await workspacePicker({api,session,esc,selected,onChange:value=>{try{localStorage.setItem('daemons.workspace',value);}catch{}location.reload();}});workspaces=picker.items;currentWorkspace=picker.current;}document.querySelector('#account').innerHTML=`<span>${esc(session.account.email || 'Your account')}</span><button class="secondary" id="logout">Log out</button>`;bind('#logout','click',async()=>{const result=await post('logout');session=null;location.assign(result.logout_url);});document.querySelector('a[data-games-link]').hidden=!session.embed_enabled;if(session.billing_visible){
   const link=document.createElement('a');link.href='/billing';link.textContent='Billing';
   document.querySelector('header nav').append(link);
   if(location.pathname==='/billing')return await billingPage({main,api,esc,notify});
 }
-const path=location.pathname;const match=path.match(/^\/daemons\/([0-9a-f-]+)(\/edit)?$/);if(session.embed_enabled&&(path==='/connect-game'||path==='/game-connections'))await gameConnections({main,api,esc,notify,request:path==='/connect-game'?new URLSearchParams(location.search).get('request'):null,workspace:currentWorkspace||session.account.id});else if(session.collaboration_enabled&&path==='/invite')await invitationPage({main,api,esc,notify,session});else if(session.collaboration_enabled&&path.startsWith('/workspaces'))await workspacePage({main,api,esc,notify,session,id:path.split('/')[2]});else if(path==='/authorize')await authorize();else if(path==='/new')await editor();else if(path==='/connections')await connections();else if(path==='/connect')connect();else if(match){if(match[2])await editor(match[1]);else await daemon(match[1]);}else await home();}catch(e){if(!session){login();if(!e.message.includes('log in'))notify(e.message);}else main.innerHTML=`<h1>We couldn’t load this page.</h1><p>${esc(e.message)}</p><button id="reload">Try again</button>`,bind('#reload','click',()=>location.reload());}}
-start();
+const path=location.pathname;const match=path.match(/^\/daemons\/([0-9a-f-]+)(\/edit)?$/);if(session.embed_enabled&&(path==='/connect-game'||path==='/game-connections'))await gameConnections({main,api,esc,notify,request:path==='/connect-game'?new URLSearchParams(location.search).get('request'):null,workspace:currentWorkspace||session.account.id});else if(session.collaboration_enabled&&path.startsWith('/workspaces'))await workspacePage({main,api,esc,notify,session,id:path.split('/')[2]});else if(path==='/authorize')await authorize();else if(path==='/new')await editor();else if(path==='/connections')await connections();else if(path==='/connect')connect();else if(match){if(match[2])await editor(match[1]);else await daemon(match[1]);}else await home();
+const opened=new URLSearchParams(location.search).get('invitation');
+if(opened&&(match||path==='/')){
+  await post('invitations/'+encodeURIComponent(opened)+'/opened').catch(()=>{});
+  const url=new URL(location.href);url.searchParams.delete('invitation');history.replaceState(null,'',url);
+}
+}catch(e){if(!session){login();if(!e.message.includes('log in'))notify(e.message);}else main.innerHTML=`<h1>We couldn’t load this page.</h1><p>${esc(e.message)}</p><button id="reload">Try again</button>`,bind('#reload','click',()=>location.reload());}}
+if(location.pathname==='/invite'){
+  import('./invitation.js').then(m=>m.invitationPage({main,api,esc,base:API,setSession:value=>{session=value;}}))
+    .catch(()=>{main.textContent='Open the original invitation link in Safari or Chrome and try again.';});
+}else start();
