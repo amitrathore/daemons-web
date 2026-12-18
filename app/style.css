@@ -225,3 +225,10 @@ dialog{color:var(--text);background:var(--surface);border:1px solid var(--line);
 .billing-row summary{cursor:pointer;font-weight:700;color:var(--purple)}
 .billing-row form{max-width:440px}
 .panel progress{width:100%;height:20px;accent-color:var(--purple)}
+.invite-card{max-width:620px;margin:clamp(1rem,6vh,5rem) auto;overflow-wrap:anywhere}
+.invite-card h1{font-size:clamp(1.9rem,5vw,3rem);line-height:1.12;margin-block:1rem}
+.invite-card details{border-top:1px solid var(--line);margin-top:1.5rem;padding-top:1rem}
+.invite-card summary{color:var(--purple);font-weight:700;cursor:pointer}
+.invite-card .actions{flex-wrap:wrap}
+.invite-card button,.invite-card .button{min-height:44px;white-space:normal}
+.invite-card [data-action=switch]{background:transparent;color:var(--purple);border-color:var(--line)}
